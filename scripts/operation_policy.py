@@ -3,7 +3,8 @@ import os
 
 # The operator has explicitly said these domains' delegation is pending.
 # Clearing this hold requires a reviewed code change after actual approval.
-DELEGATION_HOLD=frozenset(("typical.kk5.uk","upice.wwxx.uk","noviq.wwxx.uk"))
+REVIEWED_MAIL_TARGETS=frozenset(("typical.kk5.uk","upice.wwxx.uk","noviq.wwxx.uk"))
+DELEGATION_HOLD=frozenset(REVIEWED_MAIL_TARGETS)
 
 def require_unheld(domain):
     name=domain.strip().lower().rstrip(".")

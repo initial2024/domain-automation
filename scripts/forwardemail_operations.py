@@ -9,11 +9,11 @@ import urllib.request
 from urllib.parse import quote
 from scripts.extra_providers import fe_inventory, NoRedirect, report
 from scripts.seus_operations import valid_domain
-from scripts.operation_policy import DELEGATION_HOLD, require_unheld, require_owner_dispatch
+from scripts.operation_policy import REVIEWED_MAIL_TARGETS, DELEGATION_HOLD, require_unheld, require_owner_dispatch
 
 HOST="https://api.forwardemail.net"
 # Only the user's reviewed target domains. Extend through reviewed code, not arbitrary input.
-ALLOWED=set(DELEGATION_HOLD)
+ALLOWED=set(REVIEWED_MAIL_TARGETS)
 
 class APIError(ValueError):
     def __init__(self,status):
@@ -101,7 +101,7 @@ def audit(token):
             "other_read_errors":0,"aliases_observed":0}
     for row in rows:
         name=str(row.get("name","")).lower().rstrip(".")
-        if name in ALLOWED:
+        if name in DELEGATION_HOLD:
             counts["pending_targets_skipped"]+=1
             continue
         try:

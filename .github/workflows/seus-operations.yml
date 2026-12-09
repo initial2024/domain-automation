@@ -4,12 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: "MX: ensure Forward Email MX; Renew: domain renewal"
+        description: "MX: Forward Email; Renew: renewal; DNS preview: public records"
         required: true
         type: choice
         options:
           - mx
           - renew
+          - dns-preview
       target_domain:
         description: "Exact existing domain or DNS Zone, e.g. noviq.wwxx.uk"
         required: true
@@ -26,12 +27,34 @@ on:
         description: "Apply only: APPLY:mx:<domain> or APPLY:renew:<domain>"
         required: false
         type: string
+      dns_action:
+        description: "DNS preview only: create, update or delete"
+        type: choice
+        options: [create, update, delete]
+        default: create
+      dns_type:
+        description: "DNS preview only: A, AAAA or CNAME"
+        type: choice
+        options: [A, AAAA, CNAME]
+        default: A
+      dns_name:
+        description: "DNS preview only: relative label, @ or FQDN inside the Zone"
+        type: string
+        required: false
+      dns_public_value:
+        description: "Public IP or CNAME only; never enter credentials or TXT secrets"
+        type: string
+        required: false
   push:
     branches: [main]
     paths:
       - '.github/workflows/seus-operations.yml'
       - 'scripts/seus_operations.py'
       - 'tests/test_seus_operations.py'
+      - 'scripts/dns_preview.py'
+      - 'tests/test_dns_preview.py'
+      - 'scripts/operation_policy.py'
+      - 'tests/test_operation_policy.py'
 
 permissions:
   contents: read
@@ -67,6 +90,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Run guarded SEUS operation; plan mode does not write
+        if: inputs.operation != 'dns-preview'
         env:
           SEUS_API_TOKEN: ${{ secrets.SEUS_API_TOKEN }}
           SEUS_OPERATION: ${{ inputs.operation }}
@@ -76,3 +100,14 @@ jobs:
           SEUS_PRODUCTION_WRITES_ENABLED: ${{ vars.SEUS_PRODUCTION_WRITES_ENABLED }}
           SEUS_RENEW_WRITES_ENABLED: ${{ vars.SEUS_RENEW_WRITES_ENABLED }}
         run: python -m scripts.seus_operations
+      - name: Preview ordinary DNS changes (never writes)
+        if: inputs.operation == 'dns-preview'
+        env:
+          SEUS_API_TOKEN: ${{ secrets.SEUS_API_TOKEN }}
+          SEUS_TARGET_DOMAIN: ${{ inputs.target_domain }}
+          SEUS_MODE: ${{ inputs.mode }}
+          DNS_ACTION: ${{ inputs.dns_action }}
+          DNS_TYPE: ${{ inputs.dns_type }}
+          DNS_NAME: ${{ inputs.dns_name }}
+          DNS_PUBLIC_VALUE: ${{ inputs.dns_public_value }}
+        run: python -m scripts.dns_preview

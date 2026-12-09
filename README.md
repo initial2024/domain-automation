@@ -13,7 +13,7 @@ Independent, public GitHub Actions repository for WENTIAN, SEUS, Forward Email a
 | [Transfur expiry health](.github/workflows/transfur-daily.yml) | Daily 03:53 UTC and manual | GET only |
 | [Cross-provider mail onboarding](.github/workflows/mail-onboarding.yml) | Daily 04:11 UTC and manual | GET only; public DNS + account verification |
 | [Unified renewal readiness](.github/workflows/renewal-readiness.yml) | Daily 04:29 UTC and manual | GET only; separate provider jobs |
-| [Forward Email management](.github/workflows/forwardemail-operations.yml) | Manual and code-change audit | Read audit; guarded free registration |
+| [Forward Email management](.github/workflows/forwardemail-operations.yml) | Manual; tests on code change | Read audit; guarded free registration |
 | [SEUS guarded DNS MX / renewal](.github/workflows/seus-operations.yml) | Manual, plus test-only on push | Plan by default; writes double-gated |
 
 [Actions dashboard](https://github.com/initial2024/domain-automation/actions)
@@ -102,3 +102,7 @@ No production DNS mutations, renewal, permanent-domain conversion, Forward Email
 ## Final production safety gates
 
 Pending delegation targets are enforced by the shared `scripts/operation_policy.py` hold list, including subdomains. A repository variable alone cannot override the hold. Explicit owner dispatch on main (including the triggering actor) is required for writes. MX plans refuse duplicate, disabled or conflicting records, recheck before each change and verify afterwards. Expiry unknowns now fail the WENTIAN monitor; SEUS expiry warnings and unknown dates fail its daily monitor. Forward Email management runs its unit tests on pushes, but live detail/alias audit is manual only because the existing account returned access restrictions. No previously verified read-only monitor is removed. Actual provider write contracts remain unverified; no automatic renewals, DNS writes, or paid changes are enabled.
+
+### Generic DNS change preview
+
+The existing SEUS operations workflow now supports `operation=dns-preview`, with `mode=plan`, `dns_action=create/update/delete`, `dns_type=A/AAAA/CNAME`, owner name and public IP/CNAME value (leave the value empty for delete). It reads the requested existing Zone, detects duplicate/disabled records and CNAME conflicts, and reports a prospective change or no-op. It **cannot apply** a change; TXT/MX/NS and ambiguous multi-value record sets are deliberately outside this planner. Pending delegation targets are blocked. Inputs are public; never put credentials, webhook URLs or TXT values in them.
