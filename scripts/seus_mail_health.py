@@ -8,7 +8,7 @@ import os
 import sys
 from urllib.parse import quote
 from scripts.seus_daily import api_get, items_from
-from scripts.seus_operations import request
+from scripts.seus_operations import request, parse_mx_record
 
 EXPECTED={"mx1.forwardemail.net","mx2.forwardemail.net"}
 
@@ -16,8 +16,14 @@ EXPECTED={"mx1.forwardemail.net","mx2.forwardemail.net"}
 def assess(zone_name,records):
     roots={"@", "", zone_name.lower().rstrip("."), zone_name.lower().rstrip(".")+"."}
     mx=[r for r in records if str(r.get("type","")).upper()=="MX" and str(r.get("name","")).lower() in roots]
-    current={str(r.get("content","")).lower().rstrip(".") for r in mx if r.get("priority")==0}
-    unknown=len([r for r in mx if str(r.get("content","")).lower().rstrip(".") not in EXPECTED or r.get("priority")!=0])
+    current=set()
+    unknown=0
+    for row in mx:
+        host,priority,consistent=parse_mx_record(row)
+        if host in EXPECTED and priority==0 and consistent:
+            current.add(host)
+        else:
+            unknown+=1
     txt=any(str(r.get("type","")).upper()=="TXT" and str(r.get("name","")).lower() in roots and
             str(r.get("content","")).strip().lower().startswith("forward-email=")
             for r in records)
