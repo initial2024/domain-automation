@@ -1,0 +1,26 @@
+name: SEUS official API schema audit (no credentials)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/seus-schema.yml'
+      - 'scripts/seus_schema.py'
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Audit official SEUS OpenAPI paths (read-only)
+        run: python scripts/seus_schema.py
