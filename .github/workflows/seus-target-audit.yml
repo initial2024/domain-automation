@@ -1,0 +1,45 @@
+name: One-time SEUS target-domain MX audit (GET only)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/seus-target-audit.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Check user-selected DNS Zones, no writes
+        env:
+          SEUS_API_TOKEN: ${{ secrets.SEUS_API_TOKEN }}
+        run: |
+          python - <<'PY'
+          import os
+          from scripts.seus_operations import read_zone, mx_plan
+          targets=("typical.kk5.uk","upice.wwxx.uk","noviq.wwxx.uk")
+          token=os.environ.get("SEUS_API_TOKEN","")
+          bad=0
+          for i,domain in enumerate(targets,1):
+              try:
+                  _,records=read_zone(token,domain)
+                  plan=mx_plan(records,domain)
+                  ok=not plan["conflicts"] and not plan["missing"]
+                  print(f"Target {i}: {'READY' if ok else 'NEEDS_REVIEW'}; existing={plan['existing']}; missing={len(plan['missing'])}; conflicts={plan['conflicts']}")
+                  bad+=not ok
+              except ValueError:
+                  print(f"Target {i}: NOT_FOUND_OR_UNREADABLE")
+                  bad+=1
+          print("Read-only audit complete; no DNS or Orbit changes performed")
+          raise SystemExit(0 if bad==0 else 1)
+          PY
