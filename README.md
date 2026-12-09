@@ -28,3 +28,18 @@ A public repository exposes workflow logs, summaries, and any artifacts. Only to
 ## Future renewal implementation
 
 Add renewal **only after** verifying the provider's documented authenticated renewal endpoint, eligibility, response fields, and idempotency. Require explicit opt-in, test on a nonproduction domain, enforce a per-domain allowlist and a 7–30-day threshold, and verify the expiration date really increased before reporting success. No renewal behavior exists in this release.
+
+
+## SEUS Community API (separate from WENTIAN)
+
+A separate **manual-only preflight** has been installed: [SEUS API integration preflight](https://github.com/initial2024/domain-automation/actions/workflows/seus-preflight.yml).
+
+- GitHub Actions **Repository Secret**: `SEUS_API_TOKEN` (enter the entire API token from SEUS; the token's nickname `github` is not the Secret's name).
+- GitHub Actions **Repository Variable**: `SEUS_DOMAINS_READ_URL` (an *officially verified* SEUS REST endpoint for listing domains; not known yet and intentionally **not guessed**).
+- The script **only sends GET** requests over HTTPS to `s.eus`, refuses redirects and never sends this REST key to the OAuth-only MCP endpoint. It does not write DNS, register/renew domains, manage SSL or print secret values.
+- On `push`, this workflow runs unit tests without accessing the Secret. A **manual** run tests the live API after the verified URL and Secret have been configured.
+- **Current status: adapter and CI tests installed; live integration NOT activated.** The publicly documented `https://s.eus/api/mcp/pfs` endpoint is for OAuth MCP clients, not this REST API token. Do not enter it as `SEUS_DOMAINS_READ_URL`.
+- Keep the WENTIAN token and its proven daily monitor unchanged.
+- The SEUS API token shown with `DOMAINS:WRITE`, `DNS:WRITE`, `SSL:WRITE` and `HOSTING:WRITE` has more privileges than a read-only monitor needs. Prefer a replacement limited to read-only scopes if the platform allows it.
+
+Do not schedule automatic SEUS REST calls until the live read-only API is validated and its response format and authorization requirements are established.
