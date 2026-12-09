@@ -1,45 +1,67 @@
-# Domain Automation — WENTIAN (read-only)
+# Domain Automation
 
-[Workflow & run history](https://github.com/initial2024/domain-automation/actions/workflows/wentian-monitor.yml)
+Independent, public GitHub Actions repository for WENTIAN and SEUS domain infrastructure monitoring. **Does not deploy or modify Orbit Mail.** Secrets are stored in GitHub Actions repository secrets, never in Git.
 
-## Status and scope
+## Production workflows
 
-- **Automatic check:** daily at 02:17 UTC (10:17 Singapore, 11:17 Tokyo), plus manual Run workflow.
-- **API:** GET https://dns.wwxx.uk/api/v1/domains using GitHub Actions secret WENTIAN_API_TOKEN (Bearer authentication).
-- **Monitors:** domain inventory and expiry dates *if returned by the API*. Healthy (>30 days), warning (8–30 days), critical (0–7 days), expired, unknown.
-- **Alert:** workflow fails on an expiring/expired domain, an empty inventory, or an API error. Results appear in the Actions Summary; repository notification settings determine email alerts.
-- **Safeguards:** no renewal, DNS mutations, token logging, raw API responses, or domain names in public logs. Workflow permissions: contents read. Unit tests run before each API request.
-- **Not yet available:** confirmed provider renewal endpoint, actual expiry response schema, and automated renewal. Never guess a renewal URL or assume a DNS edit extends a domain registration.
+| Workflow | Trigger | Mode |
+|---|---|---|
+| [WENTIAN monitor](.github/workflows/wentian-monitor.yml) | Daily 02:17 UTC and manual | GET only |
+| [SEUS domain / DNS health](.github/workflows/seus-daily.yml) | Daily 02:43 UTC and manual | GET only |
+| [SEUS Forward Email MX health](.github/workflows/seus-mail-health.yml) | Daily 03:13 UTC and manual | GET only |
+| [SEUS guarded DNS MX / renewal](.github/workflows/seus-operations.yml) | Manual, plus test-only on push | Plan by default; writes double-gated |
 
-## Setup
+[Actions dashboard](https://github.com/initial2024/domain-automation/actions)
 
-Open [Repository secrets](https://github.com/initial2024/domain-automation/settings/secrets/actions) and add:
+The read-only checks use fixed HTTPS API endpoints, reject HTTP redirects, fail on unexpected schema, and never log tokens, domain names, private TXT contents, raw responses or mailbox credentials. They summarize only counts and timing. DNS synchronization failures and expiring domains raise GitHub Actions alerts, subject to GitHub notification preferences.
 
-WENTIAN_API_TOKEN = the API token generated on the WENTIAN dashboard (not your password). Do not put it in commits, repository variables, or chat.
+### Validated API capabilities (2026-12-09)
 
-The first push with the monitor workflow triggers a run. Open the [Actions page](https://github.com/initial2024/domain-automation/actions/workflows/wentian-monitor.yml) and check the latest run's Summary. If authentication or response format differs, the run will show an actionable failure without revealing the token.
+- WENTIAN: `GET https://dns.wwxx.uk/api/v1/domains` authenticated and parsed, 3 registered domains.
+- SEUS: `GET https://s.eus/api/domains` authenticated, 2 registered domains, `expiresAt` and `daysToExpiry` present.
+- SEUS: `GET https://s.eus/api/dns/zones` authenticated, 6 zones; `GET /api/dns/zones/{id}` returns records.
+- At verification, 2 SEUS domains were healthy; 6 zones were readable; 3 zones had the complete Forward Email MX pair at priority zero, 1 zone had conflicting MX data, and 4 zones had a Forward Email TXT marker. **Counts do not identify which domains are affected.**
+- The SEUS server's OPTIONS metadata advertises `POST /api/dns/zones/{id}/records`, `PATCH/DELETE /api/dns/zones/{id}/records/{recordId}` and `POST /api/domains/{id}/renew`. Availability of these methods is **not** proof of a validated production write-body schema, charging policy or successful renewal.
 
-## Domain data handling
+SEUS MX `content` may contain a numeric priority prefix, e.g. `0 mx1.forwardemail.net`, alongside the separate `priority` field. The monitors and guarded DNS planner normalize this representation before checking for duplicates.
 
-A public repository exposes workflow logs, summaries, and any artifacts. Only totals and health categories are printed; domain labels, full server responses and secrets are never written. Do not copy tokens into issues or screenshots.
+## GitHub secrets (private values)
 
-**Public-repository scheduling limitation:** GitHub may disable scheduled workflows after 60 days without repository activity. A successful scheduled execution alone is not a guaranteed exemption. Check the Actions page periodically. Schedule delivery can also be delayed; it is not an expiry guarantee.
+Set only in [Actions repository secrets](https://github.com/initial2024/domain-automation/settings/secrets/actions):
 
-## Future renewal implementation
+- `WENTIAN_API_TOKEN`: WENTIAN / WENTIAN DNS REST token.
+- `SEUS_API_TOKEN`: SEUS Community REST token.
 
-Add renewal **only after** verifying the provider's documented authenticated renewal endpoint, eligibility, response fields, and idempotency. Require explicit opt-in, test on a nonproduction domain, enforce a per-domain allowlist and a 7–30-day threshold, and verify the expiration date really increased before reporting success. No renewal behavior exists in this release.
+Do **not** paste API tokens into public source code, repository variables, Actions input fields, pull requests, issues or public logs. Prefer read-only tokens for monitors when available. A single SEUS token with write scopes remains high impact if leaked.
 
+## Guarded SEUS DNS or renewal action
 
-## SEUS Community API (separate from WENTIAN)
+Open [SEUS guarded operations](https://github.com/initial2024/domain-automation/actions/workflows/seus-operations.yml), select **Run workflow**.
 
-A separate **manual-only preflight** has been installed: [SEUS API integration preflight](https://github.com/initial2024/domain-automation/actions/workflows/seus-preflight.yml).
+- `operation=mx` checks whether an existing SEUS DNS Zone has both Forward Email MX targets and refuses to overwrite conflicting MX. An apply request attempts only the missing records, one by one, and rereads the Zone after each request.
+- `operation=renew` checks a registered SEUS domain and only permits an attempted renewal within 0–30 days of expiry. It rereads the expiration date after POST and never retries an uncertain renewal automatically.
+- `target_domain`: exact existing SEUS domain/Zone, e.g. `noviq.wwxx.uk`.
+- `mode=plan`: default, GET only. No writes.
+- `mode=apply`: writes require **all** of the following: GitHub actor `initial2024`, repository `initial2024/domain-automation`, repository variable `SEUS_PRODUCTION_WRITES_ENABLED=YES`, and exact confirmation text `APPLY:mx:<domain>` or `APPLY:renew:<domain>`. Renewal additionally requires `SEUS_RENEW_WRITES_ENABLED=YES`.
 
-- GitHub Actions **Repository Secret**: `SEUS_API_TOKEN` (enter the entire API token from SEUS; the token's nickname `github` is not the Secret's name).
-- GitHub Actions **Repository Variable**: `SEUS_DOMAINS_READ_URL` (an *officially verified* SEUS REST endpoint for listing domains; not known yet and intentionally **not guessed**).
-- The script **only sends GET** requests over HTTPS to `s.eus`, refuses redirects and never sends this REST key to the OAuth-only MCP endpoint. It does not write DNS, register/renew domains, manage SSL or print secret values.
-- On `push`, this workflow runs unit tests without accessing the Secret. A **manual** run tests the live API after the verified URL and Secret have been configured.
-- **Current status: adapter and CI tests installed; live integration NOT activated.** The publicly documented `https://s.eus/api/mcp/pfs` endpoint is for OAuth MCP clients, not this REST API token. Do not enter it as `SEUS_DOMAINS_READ_URL`.
-- Keep the WENTIAN token and its proven daily monitor unchanged.
-- The SEUS API token shown with `DOMAINS:WRITE`, `DNS:WRITE`, `SSL:WRITE` and `HOSTING:WRITE` has more privileges than a read-only monitor needs. Prefer a replacement limited to read-only scopes if the platform allows it.
+**Both write-enabling variables should remain unset until a safe test domain and the provider's write-body/billing rules have been verified.** The manual write paths are implemented but **have not been exercised on production SEUS resources**. The current integration is NOT approved for unattended DNS changes or renewal. It is not a substitute for renewing domains through the provider dashboard.
 
-Do not schedule automatic SEUS REST calls until the live read-only API is validated and its response format and authorization requirements are established.
+The manager **does not** bulk update DNS, remove existing records, or automatically modify Cloudflare/Orbit. It does not change anything on code push. Its preflight and dry-run logic have unit tests.
+
+## Orbit Mail: integration boundary
+
+The current Cloudflare D1 production database contains active, verified dynamic `admin_mail_domains` records using `forwardemail_webhook`. New SEUS mail domains are **not yet registered** merely by configuring MX and TXT. A complete integration requires:
+
+1. Correct domain DNS MX, Forward Email TXT and verified forwarding destination.
+2. Successful authenticated Forward Email webhook delivery into the existing Orbit Worker.
+3. Runtime domain registration and actual inbound email receipt / D1 mailbox verification.
+4. No release/deployment changes unless the deployed admin API proves dynamic registration unsupported.
+
+This repo deliberately contains **no** Orbit production token, no direct D1 mutations, and no Worker deployment pipeline. A separate explicit, reviewed enablement path is necessary for an Orbit configuration write.
+
+## Operational limitations
+
+- Daily checks are not continuous. GitHub may delay scheduled jobs; on a public repository schedule workflows may be disabled after 60 days of inactivity. Confirm they continue running.
+- SEUS mail MX readiness **does not** prove emails reach the intended Orbit mailbox. SMTP and webhook acceptance require a real end-to-end test.
+- The SEUS REST public OpenAPI document lists community endpoints but not the complete DNS and renewal request schemas. The discovery phase validated GET responses and OPTIONS method availability; it did **not** submit production POST/PATCH/DELETE requests.
+- Missing expiry / paginated responses cause checks to fail rather than pretend inventory is complete.
