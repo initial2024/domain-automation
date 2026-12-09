@@ -101,6 +101,16 @@ def read_zone(token,name):
     return zid,data["records"]
 
 
+def parse_mx_record(row):
+    raw=str(row.get("content","")).strip().lower()
+    match=re.fullmatch(r"(\\d{1,5})\\s+(\\S+)",raw)
+    if match:
+        prefix=int(match.group(1))
+        field=row.get("priority")
+        return match.group(2).rstrip("."),prefix,(field is None or field==prefix)
+    return raw.rstrip("."),row.get("priority"),True
+
+
 def mx_plan(records,zone_name):
     roots={"@", "", zone_name, zone_name+"."}
     present={}
@@ -155,7 +165,7 @@ def ensure_mx(token,domain,apply,confirmation):
     for host in plan["missing"]:
         # One operation at a time, no blind retries or deletion of existing records.
         request(token,"POST","/api/dns/zones/"+zid+"/records",
-                {"name":"@","type":"MX","content":host,"priority":0,"ttl":3600})
+                {"name":"@","type":"MX","content":"0 "+host,"priority":0,"ttl":3600})
         _,latest=read_zone(token,domain)
         if host in mx_plan(latest,domain)["missing"]:
             raise ValueError("MX write not verified; stop and inspect DNS manually before retrying")
