@@ -61,5 +61,16 @@ class SafeSEUSOperationsTests(unittest.TestCase):
                 mock_request.assert_not_called()
 
 
+    def test_embedded_priority_is_accepted(self):
+        rows=[
+            {"name":"@","type":"MX","content":"0 mx1.forwardemail.net","priority":0},
+            {"name":"@","type":"MX","content":"0 mx2.forwardemail.net","priority":0},
+        ]
+        self.assertEqual(mx_plan(rows,"test.wwxx.uk"),
+                         {"existing":2,"missing":[],"conflicts":0})
+        rows[0]["priority"]=10
+        self.assertEqual(mx_plan(rows,"test.wwxx.uk")["conflicts"],1)
+
+
 if __name__=="__main__":
     unittest.main()
