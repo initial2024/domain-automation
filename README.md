@@ -11,6 +11,7 @@ Independent, public GitHub Actions repository for WENTIAN, SEUS, Forward Email a
 | [SEUS Forward Email MX health](.github/workflows/seus-mail-health.yml) | Daily 03:13 UTC and manual | GET only |
 | [Forward Email health](.github/workflows/forwardemail-daily.yml) | Daily 03:37 UTC and manual | GET only |
 | [Transfur expiry health](.github/workflows/transfur-daily.yml) | Daily 03:53 UTC and manual | GET only |
+| [Cross-provider mail onboarding](.github/workflows/mail-onboarding.yml) | Daily 04:11 UTC and manual | GET only; public DNS + account verification |
 | [SEUS guarded DNS MX / renewal](.github/workflows/seus-operations.yml) | Manual, plus test-only on push | Plan by default; writes double-gated |
 
 [Actions dashboard](https://github.com/initial2024/domain-automation/actions)
@@ -79,3 +80,9 @@ This repo deliberately contains **no** Orbit production token, no direct D1 muta
 - Missing expiry / paginated responses cause checks to fail rather than pretend inventory is complete.
 
 All four API credentials were successfully used in real GET requests on 2026-12-09. No token values, raw inventory responses, mail contents, or secret-bearing TXT values are intentionally logged. No paid service or provider write operation was enabled by this integration. Public repository status and Orbit production configuration remain unchanged.
+
+## Cross-provider onboarding (2026-12-09)
+
+The three requested domains are checked daily against Forward Email account flags, public MX/TXT records, and SEUS-assigned NS versus two recursive DNS resolvers. These checks are read-only and do not print private TXT values. The first live run found public DNS MX/TXT missing on all three, despite the earlier SEUS panel MX check passing. Do not add duplicate MX or activate Orbit prematurely.
+
+The deployed Orbit Worker implements authenticated `POST /api/admin/pieterj-mail/domains` and `GET /api/admin/pieterj-mail/status`. Registration requires an administrator session and generates a pending random address; only a genuinely authenticated Forward Email webhook delivery can activate it. The UI supports the verification mail composer. No Worker deployment, direct D1 write, authentication bypass, or automated outbound mail is required by this monitor. See the production branch `vercel` document `docs/ADMIN_DYNAMIC_DOMAINS.md` for the authoritative flow.

@@ -9,6 +9,8 @@ on:
       - '.github/workflows/mail-onboarding.yml'
       - 'scripts/mail_onboarding.py'
       - 'tests/test_mail_onboarding.py'
+      - 'scripts/ns_delegation.py'
+      - 'tests/test_ns_delegation.py'
 permissions:
   contents: read
 concurrency:
@@ -31,3 +33,7 @@ jobs:
         env:
           FORWARDEMAIL_API_TOKEN: ${{ secrets.FORWARDEMAIL_API_TOKEN }}
         run: python -m scripts.mail_onboarding
+      - name: Compare assigned NS with Cloudflare and Google public DNS
+        env:
+          SEUS_API_TOKEN: ${{ secrets.SEUS_API_TOKEN }}
+        run: python -m scripts.ns_delegation
