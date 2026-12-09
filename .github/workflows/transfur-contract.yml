@@ -1,0 +1,54 @@
+name: Transfur API contract audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/transfur-contract.yml'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Read authenticated OpenAPI contract (GET only)
+        env:
+          TF_TOKEN: ${{ secrets.TRANSFUR_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json,os,re,urllib.request,urllib.error
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*a,**k): return None
+          token=os.environ.get("TF_TOKEN","").strip()
+          if not token: raise SystemExit("Missing Transfur token")
+          req=urllib.request.Request("https://api.pet/v1/openapi.json",headers={"Authorization":"Bearer "+token,"Accept":"application/json","User-Agent":"domain-automation/1.0"})
+          try:
+              with urllib.request.build_opener(NoRedirect).open(req,timeout=20) as r:
+                  raw=r.read(5000001)
+                  if len(raw)>5000000: raise SystemExit("Contract exceeds size bound")
+                  spec=json.loads(raw)
+          except urllib.error.HTTPError as e:
+              raise SystemExit("Contract HTTP "+str(e.code))
+          except Exception:
+              raise SystemExit("Contract is not accessible as JSON")
+          paths=spec.get("paths") if isinstance(spec,dict) else None
+          if not isinstance(paths,dict): raise SystemExit("No OpenAPI path object")
+          print("API contract available; path count:",len(paths))
+          for p,ops in paths.items():
+              if not re.fullmatch(r"/[a-zA-Z0-9_/{}/.:-]+",p) or not isinstance(ops,dict): continue
+              for m,o in ops.items():
+                  if m not in ("get","post","patch","put","delete") or not isinstance(o,dict): continue
+                  print(m.upper(),p)
+                  rb=o.get("requestBody",{})
+                  schema=rb.get("content",{}).get("application/json",{}).get("schema",{}) if isinstance(rb,dict) else {}
+                  ref=schema.get("$ref","")
+                  if isinstance(ref,str) and ref.startswith("#/components/schemas/"):
+                      schema=spec.get("components",{}).get("schemas",{}).get(ref.rsplit("/",1)[-1],{})
+                  if not isinstance(schema,dict): continue
+                  props=schema.get("properties",{})
+                  if isinstance(props,dict):
+                      print("  JSON fields:",",".join(k for k in props if re.fullmatch(r"[a-zA-Z0-9_]+",k)))
+                      print("  Required:",",".join(k for k in schema.get("required",[]) if isinstance(k,str) and re.fullmatch(r"[a-zA-Z0-9_]+",k)))
+          print("No mutation performed.")
+          PY
