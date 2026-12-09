@@ -27,7 +27,7 @@ def assess(zone_name,records):
 def inspect(token):
     zones=items_from(api_get(token,"/api/dns/zones"))
     counts={"zones":len(zones),"mx_ready":0,"mx_partial":0,"mx_absent":0,
-            "mx_conflict_zones":0,"forwardemail_txt_zones":0,"record_read_errors":0}
+            "mx_conflict_zones":0,"forwardemail_txt_zones":0,"record_read_errors":0,\n            "mx_content_exact":0,"mx_content_embedded_priority":0,\n            "mx_content_provider_like":0,"mx_content_other":0,"mx_priority_nonzero":0}
     for zone in zones:
         zid=zone.get("id")
         name=zone.get("fqdn")
@@ -40,6 +40,21 @@ def inspect(token):
                 counts["record_read_errors"]+=1
                 continue
             found,other,txt=assess(name,detail["records"])
+            roots={"@", "", name.lower().rstrip("."), name.lower().rstrip(".")+"."}
+            for row in detail["records"]:
+                if str(row.get("type","")).upper()!="MX" or str(row.get("name","")).lower() not in roots:
+                    continue
+                value=str(row.get("content","")).strip().lower().rstrip(".")
+                if row.get("priority")!=0:
+                    counts["mx_priority_nonzero"]+=1
+                if value in EXPECTED:
+                    counts["mx_content_exact"]+=1
+                elif any(value==p+" "+host for p in ("0","10","20") for host in EXPECTED):
+                    counts["mx_content_embedded_priority"]+=1
+                elif "forwardemail.net" in value:
+                    counts["mx_content_provider_like"]+=1
+                else:
+                    counts["mx_content_other"]+=1
             if found==2:
                 counts["mx_ready"]+=1
             elif found==1:
