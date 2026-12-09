@@ -12,6 +12,8 @@ Independent, public GitHub Actions repository for WENTIAN, SEUS, Forward Email a
 | [Forward Email health](.github/workflows/forwardemail-daily.yml) | Daily 03:37 UTC and manual | GET only |
 | [Transfur expiry health](.github/workflows/transfur-daily.yml) | Daily 03:53 UTC and manual | GET only |
 | [Cross-provider mail onboarding](.github/workflows/mail-onboarding.yml) | Daily 04:11 UTC and manual | GET only; public DNS + account verification |
+| [Unified renewal readiness](.github/workflows/renewal-readiness.yml) | Daily 04:29 UTC and manual | GET only; separate provider jobs |
+| [Forward Email management](.github/workflows/forwardemail-operations.yml) | Manual and code-change audit | Read audit; guarded free registration |
 | [SEUS guarded DNS MX / renewal](.github/workflows/seus-operations.yml) | Manual, plus test-only on push | Plan by default; writes double-gated |
 
 [Actions dashboard](https://github.com/initial2024/domain-automation/actions)
@@ -86,3 +88,13 @@ All four API credentials were successfully used in real GET requests on 2026-12-
 The three requested domains are checked daily against Forward Email account flags, public MX/TXT records, and SEUS-assigned NS versus two recursive DNS resolvers. These checks are read-only and do not print private TXT values. The first live run found public DNS MX/TXT missing on all three, despite the earlier SEUS panel MX check passing. Do not add duplicate MX or activate Orbit prematurely.
 
 The deployed Orbit Worker implements authenticated `POST /api/admin/pieterj-mail/domains` and `GET /api/admin/pieterj-mail/status`. Registration requires an administrator session and generates a pending random address; only a genuinely authenticated Forward Email webhook delivery can activate it. The UI supports the verification mail composer. No Worker deployment, direct D1 write, authentication bypass, or automated outbound mail is required by this monitor. See the production branch `vercel` document `docs/ADMIN_DYNAMIC_DOMAINS.md` for the authoritative flow.
+
+## Renewal readiness and Forward Email management (2026-12-09)
+
+The user reports that NS delegation approval is pending. Do not submit or change NS delegation, existing DNS records, forwarding routes or Orbit configuration while this is pending. Existing monitors are retained.
+
+- [Unified renewal readiness](https://github.com/initial2024/domain-automation/actions/runs/48213953568): WENTIAN 3 domains / nearest 365 days; SEUS 2 / 1059 days; Transfur 1 / 359 days. All three read-only jobs and 40 tests passed. No domain was within 30 days of expiration. Thresholds are review windows, not provider eligibility guarantees. Unknown/conflicting expiration dates, expired records and 0–30-day candidates fail the respective job. Transfur permanent domains are excluded. No renewal writes are enabled.
+- [Forward Email management audit](https://github.com/initial2024/domain-automation/actions/runs/48214046133): list endpoint still reads 13 domains. One pending target was skipped. For the 12 other domains, detail and alias endpoints returned access restrictions (HTTP 402 or 403); no reads of individual domain details or aliases have been accepted. Do not interpret this as a broken token, or upgrade a plan automatically. Free registration uses the documented POST /v1/domains contract with plan=free and catchall=false; duplicate domains are skipped and successful writes require fresh list verification. The actual POST has not been executed. Tests passed; live management read gate remains failed.
+- Manual registration is restricted to the reviewed three-domain allowlist, main branch, owner initial2024, workflow_dispatch, explicit REGISTER_FREE:domain confirmation and FORWARDEMAIL_REGISTRATION_ENABLED=YES. Leave that switch unset until delegation approval and explicit registration authorization. No existing account/alias changes or paid-plan operations are permitted. Public workflow inputs and logs must never contain API credentials or webhook secrets.
+
+No production DNS mutations, renewal, permanent-domain conversion, Forward Email account changes, or Orbit deployment were performed in this iteration.
