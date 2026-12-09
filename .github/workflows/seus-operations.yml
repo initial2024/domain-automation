@@ -1,0 +1,78 @@
+name: SEUS DNS MX or domain renewal (guarded manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: "MX: ensure Forward Email MX; Renew: domain renewal"
+        required: true
+        type: choice
+        options:
+          - mx
+          - renew
+      target_domain:
+        description: "Exact existing domain or DNS Zone, e.g. noviq.wwxx.uk"
+        required: true
+        type: string
+      mode:
+        description: "Plan = read-only; Apply = real write, double-gated"
+        required: true
+        type: choice
+        default: plan
+        options:
+          - plan
+          - apply
+      confirmation:
+        description: "Apply only: APPLY:mx:<domain> or APPLY:renew:<domain>"
+        required: false
+        type: string
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/seus-operations.yml'
+      - 'scripts/seus_operations.py'
+      - 'tests/test_seus_operations.py'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: seus-manual-production-operation
+  cancel-in-progress: false
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Check unit tests without API token
+        run: python -m unittest discover -s tests -v
+
+  operation:
+    if: github.event_name == 'workflow_dispatch' && github.actor == 'initial2024'
+    needs: tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Run guarded SEUS operation; plan mode does not write
+        env:
+          SEUS_API_TOKEN: ${{ secrets.SEUS_API_TOKEN }}
+          SEUS_OPERATION: ${{ inputs.operation }}
+          SEUS_TARGET_DOMAIN: ${{ inputs.target_domain }}
+          SEUS_MODE: ${{ inputs.mode }}
+          SEUS_CONFIRMATION: ${{ inputs.confirmation }}
+          SEUS_PRODUCTION_WRITES_ENABLED: ${{ vars.SEUS_PRODUCTION_WRITES_ENABLED }}
+          SEUS_RENEW_WRITES_ENABLED: ${{ vars.SEUS_RENEW_WRITES_ENABLED }}
+        run: python scripts/seus_operations.py
