@@ -9,10 +9,11 @@ import urllib.request
 from urllib.parse import quote
 from scripts.extra_providers import fe_inventory, NoRedirect, report
 from scripts.seus_operations import valid_domain
+from scripts.operation_policy import DELEGATION_HOLD, require_unheld, require_owner_dispatch
 
 HOST="https://api.forwardemail.net"
 # Only the user's reviewed target domains. Extend through reviewed code, not arbitrary input.
-ALLOWED={"typical.kk5.uk","upice.wwxx.uk","noviq.wwxx.uk"}
+ALLOWED=set(DELEGATION_HOLD)
 
 class APIError(ValueError):
     def __init__(self,status):
@@ -61,11 +62,9 @@ def register(token,domain,mode,confirmation):
     if mode=="plan":
         print("PLAN: register free domain with catchall=false. No DNS or routing change.")
         return
-    if (os.getenv("GITHUB_EVENT_NAME")!="workflow_dispatch"
-        or os.getenv("GITHUB_REPOSITORY")!="initial2024/domain-automation"
-        or os.getenv("GITHUB_ACTOR")!="initial2024"
-        or os.getenv("GITHUB_REF")!="refs/heads/main"
-        or os.getenv("FORWARDEMAIL_REGISTRATION_ENABLED")!="YES"
+    require_unheld(domain)
+    require_owner_dispatch()
+    if (os.getenv("FORWARDEMAIL_REGISTRATION_ENABLED")!="YES"
         or confirmation!="REGISTER_FREE:"+domain):
         raise ValueError("Explicit owner confirmation and registration enable switch required")
     api(token,"POST","/v1/domains",{"domain":domain,"plan":"free","catchall":False})

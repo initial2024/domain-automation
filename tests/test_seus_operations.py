@@ -35,7 +35,7 @@ class SafeSEUSOperationsTests(unittest.TestCase):
 
     def test_guard_requires_owner_enable_and_confirmation(self):
         env={"GITHUB_REPOSITORY":"initial2024/domain-automation",
-             "GITHUB_ACTOR":"initial2024","SEUS_PRODUCTION_WRITES_ENABLED":"YES"}
+             "GITHUB_ACTOR":"initial2024","GITHUB_TRIGGERING_ACTOR":"initial2024","GITHUB_EVENT_NAME":"workflow_dispatch","GITHUB_REF":"refs/heads/main","SEUS_PRODUCTION_WRITES_ENABLED":"YES"}
         with patch.dict(os.environ,env,clear=True):
             ensure_guard("mx","test.wwxx.uk","APPLY:mx:test.wwxx.uk")
             with self.assertRaises(ValueError):

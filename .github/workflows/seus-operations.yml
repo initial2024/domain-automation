@@ -55,7 +55,7 @@ jobs:
         run: python -m unittest discover -s tests -v
 
   operation:
-    if: github.event_name == 'workflow_dispatch' && github.actor == 'initial2024'
+    if: github.event_name == 'workflow_dispatch' && github.actor == 'initial2024' && github.triggering_actor == 'initial2024' && github.ref == 'refs/heads/main'
     needs: tests
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -75,4 +75,4 @@ jobs:
           SEUS_CONFIRMATION: ${{ inputs.confirmation }}
           SEUS_PRODUCTION_WRITES_ENABLED: ${{ vars.SEUS_PRODUCTION_WRITES_ENABLED }}
           SEUS_RENEW_WRITES_ENABLED: ${{ vars.SEUS_RENEW_WRITES_ENABLED }}
-        run: python scripts/seus_operations.py
+        run: python -m scripts.seus_operations

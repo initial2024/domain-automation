@@ -98,3 +98,7 @@ The user reports that NS delegation approval is pending. Do not submit or change
 - Manual registration is restricted to the reviewed three-domain allowlist, main branch, owner initial2024, workflow_dispatch, explicit REGISTER_FREE:domain confirmation and FORWARDEMAIL_REGISTRATION_ENABLED=YES. Leave that switch unset until delegation approval and explicit registration authorization. No existing account/alias changes or paid-plan operations are permitted. Public workflow inputs and logs must never contain API credentials or webhook secrets.
 
 No production DNS mutations, renewal, permanent-domain conversion, Forward Email account changes, or Orbit deployment were performed in this iteration.
+
+## Final production safety gates
+
+Pending delegation targets are enforced by the shared `scripts/operation_policy.py` hold list, including subdomains. A repository variable alone cannot override the hold. Explicit owner dispatch on main (including the triggering actor) is required for writes. MX plans refuse duplicate, disabled or conflicting records, recheck before each change and verify afterwards. Expiry unknowns now fail the WENTIAN monitor; SEUS expiry warnings and unknown dates fail its daily monitor. Forward Email management runs its unit tests on pushes, but live detail/alias audit is manual only because the existing account returned access restrictions. No previously verified read-only monitor is removed. Actual provider write contracts remain unverified; no automatic renewals, DNS writes, or paid changes are enabled.

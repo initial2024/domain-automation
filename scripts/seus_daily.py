@@ -166,6 +166,8 @@ def main():
             return 1
         if level == "warning":
             print("::warning::SEUS domain/DNS health warning")
+            if counts["warning"] or counts["unknown"]:
+                return 1
         return 0
     except ValueError as error:
         safe = str(error)

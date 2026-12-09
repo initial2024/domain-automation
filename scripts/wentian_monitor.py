@@ -169,7 +169,8 @@ def main():
             print("::error::WENTIAN domain monitor requires review")
             return 1
         if counts["unknown"]:
-            print("::warning::Expiry data unavailable for one or more domains")
+            print("::error::Expiry data unavailable for one or more domains")
+            return 1
         return 0
     except ValueError as error:
         message = str(error)

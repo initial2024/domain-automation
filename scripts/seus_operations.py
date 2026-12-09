@@ -13,6 +13,7 @@ import sys
 import urllib.error
 import urllib.request
 from urllib.parse import quote
+from scripts.operation_policy import require_unheld, require_owner_dispatch
 
 HOST="https://s.eus"
 MX_TARGETS=("mx1.forwardemail.net", "mx2.forwardemail.net")
@@ -86,7 +87,7 @@ def find_exact(items,name):
     if len(found)!=1:
         raise ValueError("Target domain/Zone not found uniquely in SEUS account")
     ident=found[0].get("id")
-    if not isinstance(ident,str) or not 1<=len(ident)<=200:
+    if not isinstance(ident,str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,200}",ident):
         raise ValueError("Unexpected resource ID")
     return found[0],quote(ident,safe="")
 
@@ -119,7 +120,7 @@ def mx_plan(records,zone_name):
         if str(row.get("type","")).upper()!="MX" or str(row.get("name","")).lower() not in roots:
             continue
         target,priority,consistent=parse_mx_record(row)
-        if target not in MX_TARGETS or priority!=0 or not consistent:
+        if row.get("disabled") is True or target not in MX_TARGETS or type(priority) is not int or priority!=0 or not consistent or target in present:
             conflicts+=1
         else:
             present[target]=True
@@ -139,8 +140,8 @@ def expiry_days(value,today=None):
 
 
 def ensure_guard(operation,domain,confirmation):
-    if os.getenv("GITHUB_REPOSITORY")!="initial2024/domain-automation" or os.getenv("GITHUB_ACTOR")!="initial2024":
-        raise ValueError("Production write requires the approved repository owner")
+    require_unheld(domain)
+    require_owner_dispatch()
     if os.getenv("SEUS_PRODUCTION_WRITES_ENABLED")!="YES":
         raise ValueError("Production writes disabled: set SEUS_PRODUCTION_WRITES_ENABLED=YES only after review")
     expected="APPLY:"+operation+":"+domain
@@ -162,11 +163,19 @@ def ensure_mx(token,domain,apply,confirmation):
         return
     ensure_guard("mx",domain,confirmation)
     for host in plan["missing"]:
+        # Recheck immediately before each write; concurrent or partial changes fail closed.
+        current_id,current_rows=read_zone(token,domain)
+        current=mx_plan(current_rows,domain)
+        if current_id!=zid or current["conflicts"]:
+            raise ValueError("DNS changed before write; stop for review")
+        if host not in current["missing"]:
+            continue
         # One operation at a time, no blind retries or deletion of existing records.
         request(token,"POST","/api/dns/zones/"+zid+"/records",
                 {"name":"@","type":"MX","content":"0 "+host,"priority":0,"ttl":3600})
-        _,latest=read_zone(token,domain)
-        if host in mx_plan(latest,domain)["missing"]:
+        latest_id,latest=read_zone(token,domain)
+        verified=mx_plan(latest,domain)
+        if latest_id!=zid or verified["conflicts"] or host in verified["missing"]:
             raise ValueError("MX write not verified; stop and inspect DNS manually before retrying")
         print("One new MX record verified")
     print("Forward Email MX action completed; authoritative resolution still requires checking")
@@ -177,16 +186,25 @@ def renew(token,domain,apply,confirmation):
     days=expiry_days(record.get("expiresAt"))
     print("Domain renewal preflight: %d days to expiry" % days)
     if days>RENEW_WINDOW_DAYS or days<0:
-        raise ValueError("Renewal not eligible under current 0–30-day safety window")
+        if not apply:
+            print("NOT_DUE under the 0–30-day review window; no renewal request sent")
+            return
+        raise ValueError("Renewal outside current 0–30-day safety window")
     if not apply:
         print("DRY RUN — no renewal request sent")
         return
     ensure_guard("renew",domain,confirmation)
+    latest,latest_id=find_exact(inventory(token,"/api/domains"),domain)
     old=record.get("expiresAt")
+    if latest_id!=ident or latest.get("expiresAt")!=old or str(latest.get("status","")).lower()!="active":
+        raise ValueError("Domain state or expiration changed; stop for review")
+    claimed=latest.get("daysToExpiry")
+    if type(claimed) is not int or abs(claimed-days)>2:
+        raise ValueError("Provider expiration metadata disagrees; stop for review")
     # Renewal cost and payload semantics must be verified before SEUS_RENEW_WRITES_ENABLED is enabled.
     request(token,"POST","/api/domains/"+ident+"/renew",{})
-    new_record,_=find_exact(inventory(token,"/api/domains"),domain)
-    if expiry_days(new_record.get("expiresAt"))<=expiry_days(old):
+    new_record,new_id=find_exact(inventory(token,"/api/domains"),domain)
+    if new_id!=ident or expiry_days(new_record.get("expiresAt"))<=expiry_days(old):
         raise ValueError("Renewal response uncertain; DO NOT retry automatically; inspect provider console")
     print("Renewal confirmed by later expiration date")
 

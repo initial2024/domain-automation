@@ -8,7 +8,7 @@ import os
 import sys
 from urllib.parse import quote
 from scripts.seus_daily import api_get, items_from
-from scripts.seus_operations import request, parse_mx_record
+from scripts.seus_operations import request, parse_mx_record, mx_plan
 
 EXPECTED={"mx1.forwardemail.net","mx2.forwardemail.net"}
 
@@ -16,18 +16,12 @@ EXPECTED={"mx1.forwardemail.net","mx2.forwardemail.net"}
 def assess(zone_name,records):
     roots={"@", "", zone_name.lower().rstrip("."), zone_name.lower().rstrip(".")+"."}
     mx=[r for r in records if str(r.get("type","")).upper()=="MX" and str(r.get("name","")).lower() in roots]
-    current=set()
-    unknown=0
-    for row in mx:
-        host,priority,consistent=parse_mx_record(row)
-        if host in EXPECTED and priority==0 and consistent:
-            current.add(host)
-        else:
-            unknown+=1
+    plan=mx_plan(mx,zone_name.lower().rstrip("."))
+    unknown=plan["conflicts"]
     txt=any(str(r.get("type","")).upper()=="TXT" and str(r.get("name","")).lower() in roots and
-            str(r.get("content","")).strip().lower().startswith("forward-email=")
+            r.get("disabled") is not True and str(r.get("content","")).strip().lower().startswith("forward-email=")
             for r in records)
-    return len(EXPECTED.intersection(current)),unknown,txt
+    return plan["existing"],unknown,txt
 
 
 def inspect(token):
@@ -63,9 +57,9 @@ def inspect(token):
                     counts["mx_content_provider_like"]+=1
                 else:
                     counts["mx_content_other"]+=1
-            if found==2:
+            if found==2 and not other:
                 counts["mx_ready"]+=1
-            elif found==1:
+            elif found>=1:
                 counts["mx_partial"]+=1
             else:
                 counts["mx_absent"]+=1
@@ -98,6 +92,8 @@ def main():
             with open(os.environ["GITHUB_STEP_SUMMARY"],"a",encoding="utf-8") as f:f.write(result)
         if counts["record_read_errors"]:
             print("::warning::Some DNS Zones were not readable; mail DNS audit incomplete")
+        if counts["mx_conflict_zones"]:
+            print("::warning::MX conflicts or duplicate/disabled MX records require review")
         return 0 if not counts["record_read_errors"] else 1
     except ValueError as exc:
         print("::error::"+str(exc))

@@ -39,8 +39,8 @@ class RegistrationTests(unittest.TestCase):
         for body in ({"domain":"noviq.wwxx.uk","plan":"team","catchall":False},{"domain":"noviq.wwxx.uk","plan":"free","catchall":True}):
             with self.assertRaises(ValueError):api("token","POST","/v1/domains",body)
     def test_apply_mock_and_postcheck(self):
-        env={"GITHUB_EVENT_NAME":"workflow_dispatch","GITHUB_REPOSITORY":"initial2024/domain-automation","GITHUB_ACTOR":"initial2024","GITHUB_REF":"refs/heads/main","FORWARDEMAIL_REGISTRATION_ENABLED":"YES"}
-        with patch.dict(os.environ,env,clear=True),patch("scripts.forwardemail_operations.fe_inventory",side_effect=[[],[{"name":"noviq.wwxx.uk","plan":"free"}]]),patch("scripts.forwardemail_operations.api") as api_mock:
+        env={"GITHUB_EVENT_NAME":"workflow_dispatch","GITHUB_REPOSITORY":"initial2024/domain-automation","GITHUB_ACTOR":"initial2024","GITHUB_TRIGGERING_ACTOR":"initial2024","GITHUB_REF":"refs/heads/main","FORWARDEMAIL_REGISTRATION_ENABLED":"YES"}
+        with patch.dict(os.environ,env,clear=True),patch("scripts.forwardemail_operations.require_unheld"),patch("scripts.forwardemail_operations.fe_inventory",side_effect=[[],[{"name":"noviq.wwxx.uk","plan":"free"}]]),patch("scripts.forwardemail_operations.api") as api_mock:
             register("token","noviq.wwxx.uk","apply","REGISTER_FREE:noviq.wwxx.uk")
             api_mock.assert_called_once_with("token","POST","/v1/domains",{"domain":"noviq.wwxx.uk","plan":"free","catchall":False})
 
