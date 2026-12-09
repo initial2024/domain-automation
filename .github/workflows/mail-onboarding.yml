@@ -1,0 +1,33 @@
+name: Mail onboarding cross-provider readiness
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '11 4 * * *'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/mail-onboarding.yml'
+      - 'scripts/mail_onboarding.py'
+      - 'tests/test_mail_onboarding.py'
+permissions:
+  contents: read
+concurrency:
+  group: mail-onboarding-readonly
+  cancel-in-progress: false
+jobs:
+  readiness:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Tests without secrets
+        run: python -m unittest discover -s tests -v
+      - name: Read-only account and public DNS validation
+        env:
+          FORWARDEMAIL_API_TOKEN: ${{ secrets.FORWARDEMAIL_API_TOKEN }}
+        run: python -m scripts.mail_onboarding
