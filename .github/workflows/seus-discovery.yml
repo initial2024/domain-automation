@@ -1,0 +1,26 @@
+name: SEUS REST endpoint discovery (unauthenticated)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/seus-discovery.yml'
+      - 'scripts/seus_discover.py'
+
+permissions:
+  contents: read
+
+jobs:
+  discover:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Probe official SEUS REST routes without credentials
+        run: python scripts/seus_discover.py
