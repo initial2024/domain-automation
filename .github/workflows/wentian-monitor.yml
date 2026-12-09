@@ -1,0 +1,38 @@
+name: WENTIAN domain monitoring
+
+on:
+  workflow_dispatch:
+  schedule:
+    # 10:17 Singapore / 11:17 Tokyo, daily (UTC 02:17)
+    - cron: '17 2 * * *'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/wentian-monitor.yml'
+      - 'scripts/**'
+      - 'tests/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wentian-readonly-monitor
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Unit tests (no secrets)
+        run: python -m unittest discover -s tests -v
+      - name: Read-only WENTIAN API inventory and expiry check
+        env:
+          WENTIAN_API_TOKEN: ${{ secrets.WENTIAN_API_TOKEN }}
+        run: python scripts/wentian_monitor.py
