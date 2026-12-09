@@ -1,4 +1,4 @@
-name: Transfur API contract audit
+name: Transfur API contract and method audit
 on:
   workflow_dispatch:
   push:
@@ -12,43 +12,40 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Read authenticated OpenAPI contract (GET only)
+      - name: Check Transfur documentation and safe HTTP methods
         env:
           TF_TOKEN: ${{ secrets.TRANSFUR_API_TOKEN }}
         run: |
           python3 - <<'PY'
           import json,os,re,urllib.request,urllib.error
+          from urllib.parse import quote
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self,*a,**k): return None
           token=os.environ.get("TF_TOKEN","").strip()
-          if not token: raise SystemExit("Missing Transfur token")
-          req=urllib.request.Request("https://api.pet/v1/openapi.json",headers={"Authorization":"Bearer "+token,"Accept":"application/json","User-Agent":"domain-automation/1.0"})
-          try:
-              with urllib.request.build_opener(NoRedirect).open(req,timeout=20) as r:
-                  raw=r.read(5000001)
-                  if len(raw)>5000000: raise SystemExit("Contract exceeds size bound")
-                  spec=json.loads(raw)
-          except urllib.error.HTTPError as e:
-              raise SystemExit("Contract HTTP "+str(e.code))
-          except Exception:
-              raise SystemExit("Contract is not accessible as JSON")
-          paths=spec.get("paths") if isinstance(spec,dict) else None
-          if not isinstance(paths,dict): raise SystemExit("No OpenAPI path object")
-          print("API contract available; path count:",len(paths))
-          for p,ops in paths.items():
-              if not re.fullmatch(r"/[a-zA-Z0-9_/{}/.:-]+",p) or not isinstance(ops,dict): continue
-              for m,o in ops.items():
-                  if m not in ("get","post","patch","put","delete") or not isinstance(o,dict): continue
-                  print(m.upper(),p)
-                  rb=o.get("requestBody",{})
-                  schema=rb.get("content",{}).get("application/json",{}).get("schema",{}) if isinstance(rb,dict) else {}
-                  ref=schema.get("$ref","")
-                  if isinstance(ref,str) and ref.startswith("#/components/schemas/"):
-                      schema=spec.get("components",{}).get("schemas",{}).get(ref.rsplit("/",1)[-1],{})
-                  if not isinstance(schema,dict): continue
-                  props=schema.get("properties",{})
-                  if isinstance(props,dict):
-                      print("  JSON fields:",",".join(k for k in props if re.fullmatch(r"[a-zA-Z0-9_]+",k)))
-                      print("  Required:",",".join(k for k in schema.get("required",[]) if isinstance(k,str) and re.fullmatch(r"[a-zA-Z0-9_]+",k)))
-          print("No mutation performed.")
+          if not token: raise SystemExit("Missing token")
+          def call(path,method="GET"):
+              q=urllib.request.Request("https://api.pet"+path,method=method,headers={"Authorization":"Bearer "+token,"Accept":"application/json","User-Agent":"domain-automation/1.0"})
+              try:
+                  with urllib.request.build_opener(NoRedirect).open(q,timeout=15) as r:
+                      raw=r.read(5000001) if method=="GET" else b""
+                      try: obj=json.loads(raw)
+                      except ValueError: obj=None
+                      return r.status,r.headers.get("Allow","-"),obj
+              except urllib.error.HTTPError as e: return e.code,e.headers.get("Allow","-"),None
+              except Exception: return "network error","-",None
+          for path in ("/v1/docs","/v1/openapi.json"):
+              status,allow,obj=call(path)
+              print("Documentation",path,status)
+              if isinstance(obj,dict) and isinstance(obj.get("paths"),dict):
+                  for p,ops in obj["paths"].items():
+                      if re.fullmatch(r"/[a-zA-Z0-9_/{}/.:-]+",p) and isinstance(ops,dict):
+                          print("Contract route",p,",".join(m for m in ops if m in ("get","post","patch","put","delete")))
+          status,_,obj=call("/v1/domains")
+          rows=obj if isinstance(obj,list) else next((obj[k] for k in ("domains","items","data","results") if isinstance(obj,dict) and isinstance(obj.get(k),list)),None)
+          if status!=200 or not rows or not isinstance(rows[0].get("id"),str): raise SystemExit("Domain inventory unavailable")
+          ident=quote(rows[0]["id"],safe="")
+          for label,path in (("domain collection","/v1/domains"),("domain detail","/v1/domains/"+ident),("renew candidate","/v1/domains/"+ident+"/renew"),("records candidate","/v1/domains/"+ident+"/records"),("permanent candidate","/v1/domains/"+ident+"/permanent"),("mode candidate","/v1/domains/"+ident+"/mode")):
+              status,allow,_=call(path,"OPTIONS")
+              print("OPTIONS",label,status,allow if re.fullmatch(r"[A-Z, ]+|-",allow) else "unrecognized")
+          print("No writes performed; OPTIONS alone cannot validate body or renewal rules.")
           PY
