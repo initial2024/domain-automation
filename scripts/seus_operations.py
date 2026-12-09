@@ -103,7 +103,7 @@ def read_zone(token,name):
 
 def parse_mx_record(row):
     raw=str(row.get("content","")).strip().lower()
-    match=re.fullmatch(r"(\\d{1,5})\\s+(\\S+)",raw)
+    match=re.fullmatch(r"(\d{1,5})\s+(\S+)",raw)
     if match:
         prefix=int(match.group(1))
         field=row.get("priority")
