@@ -1,0 +1,65 @@
+name: Unified renewal readiness
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '29 4 * * *'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/renewal-readiness.yml'
+      - 'scripts/renewal_preflight.py'
+      - 'tests/test_provider_operations.py'
+permissions:
+  contents: read
+concurrency:
+  group: renewal-readiness
+  cancel-in-progress: false
+jobs:
+  wentian:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Unit tests without secrets
+        run: python -m unittest discover -s tests -v
+      - name: Read-only renewal readiness
+        env:
+          WENTIAN_API_TOKEN: ${{ secrets.WENTIAN_API_TOKEN }}
+        run: python -m scripts.renewal_preflight wentian
+  seus:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Unit tests without secrets
+        run: python -m unittest discover -s tests -v
+      - name: Read-only renewal readiness
+        env:
+          SEUS_API_TOKEN: ${{ secrets.SEUS_API_TOKEN }}
+        run: python -m scripts.renewal_preflight seus
+  transfur:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Unit tests without secrets
+        run: python -m unittest discover -s tests -v
+      - name: Read-only renewal readiness
+        env:
+          TRANSFUR_API_TOKEN: ${{ secrets.TRANSFUR_API_TOKEN }}
+        run: python -m scripts.renewal_preflight transfur
