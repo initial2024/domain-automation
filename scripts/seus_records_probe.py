@@ -37,6 +37,27 @@ def fetch(token, path):
         return "network-error", None
 
 
+def inspect_record_fields(obj):
+    records = obj.get("records") if isinstance(obj, dict) else None
+    if not isinstance(records, list):
+        return []
+    fields = sorted({k for row in records if isinstance(row, dict) for k in row.keys()})
+    return [(name, ",".join(sorted({type(row[name]).__name__ for row in records if isinstance(row, dict) and name in row}))) for name in fields]
+
+
+def options_allow(token, path):
+    req = urllib.request.Request("https://s.eus" + path, method="OPTIONS",
+        headers={"Authorization": "Bearer " + token,
+                 "User-Agent": "domain-automation/read-only-capability-probe"})
+    try:
+        with urllib.request.build_opener(NoRedirect).open(req, timeout=10) as r:
+            return r.status, r.headers.get("Allow", "-")
+    except urllib.error.HTTPError as e:
+        return e.code, e.headers.get("Allow", "-")
+    except (urllib.error.URLError, TimeoutError, OSError):
+        return "network-error", "-"
+
+
 def describe(obj):
     if isinstance(obj, list):
         return "list (%d)" % len(obj)
@@ -80,7 +101,17 @@ def main():
     for label, path in paths:
         code, result = fetch(token, path)
         lines.append("| %s | %s | %s |" % (label, code, describe(result)))
-    lines += ["", "GET only. Zone IDs, domain names, record contents and API keys are not logged."]
+    detail_code, detail = fetch(token, "/api/dns/zones/" + safe_id)
+    if detail_code == 200:
+        lines += ["", "### Record field names and types (no values)", "", "| Field | Type |", "|---|---|"]
+        for name, kind in inspect_record_fields(detail):
+            lines.append("| %s | %s |" % (name.replace("|", ""), kind))
+    lines += ["", "### Non-mutating HTTP OPTIONS capability", "", "| Path | HTTP | Allow |", "|---|---|---|"]
+    for label, path in (("zone", "/api/dns/zones/" + safe_id),
+                        ("zone-records", "/api/dns/zones/" + safe_id + "/records")):
+        code, allow = options_allow(token, path)
+        lines.append("| %s | %s | %s |" % (label, code, allow.replace("|", "/")[:120]))
+    lines += ["", "GET and OPTIONS only. Zone IDs, domain names, record contents and API keys are not logged."]
     report = "\n".join(lines) + "\n"
     print(report)
     if os.getenv("GITHUB_STEP_SUMMARY"):
