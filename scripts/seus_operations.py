@@ -118,9 +118,8 @@ def mx_plan(records,zone_name):
     for row in records:
         if str(row.get("type","")).upper()!="MX" or str(row.get("name","")).lower() not in roots:
             continue
-        target=str(row.get("content","")).lower().rstrip(".")
-        priority=row.get("priority")
-        if target not in MX_TARGETS or priority!=0:
+        target,priority,consistent=parse_mx_record(row)
+        if target not in MX_TARGETS or priority!=0 or not consistent:
             conflicts+=1
         else:
             present[target]=True
