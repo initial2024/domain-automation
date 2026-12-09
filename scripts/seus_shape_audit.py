@@ -7,7 +7,7 @@ from urllib.request import Request, build_opener
 
 
 def inspect(path, token):
-    req=Request(HOST+path,method="GET",headers={"Authorization":"Bearer "+token,"Accept":"application/json"})
+    req=Request(HOST+path,method="GET",headers={"Authorization":"Bearer "+token,"Accept":"application/json","User-Agent":"domain-automation/read-only-capability-probe"})
     with build_opener(NoRedirects).open(req,timeout=20) as r:
         data=r.read(1000001)
         if len(data)>1000000: raise ValueError("response too large")
