@@ -1,0 +1,33 @@
+name: Transfur domain expiry health
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '53 3 * * *'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/transfur-daily.yml'
+      - 'scripts/extra_providers.py'
+      - 'tests/test_extra_providers.py'
+permissions:
+  contents: read
+concurrency:
+  group: transfur-daily
+  cancel-in-progress: false
+jobs:
+  monitor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Run unit tests without provider credentials
+        run: python -m unittest discover -s tests -v
+      - name: Verify provider inventory and health
+        env:
+          TRANSFUR_API_TOKEN: ${{ secrets.TRANSFUR_API_TOKEN }}
+        run: python -m scripts.extra_providers transfur
