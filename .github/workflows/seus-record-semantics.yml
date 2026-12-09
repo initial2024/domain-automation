@@ -1,0 +1,28 @@
+name: SEUS DNS record naming audit (GET only)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/seus-record-semantics.yml'
+      - 'scripts/seus_record_semantics.py'
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Inspect redacted DNS record naming conventions
+        env:
+          SEUS_API_TOKEN: ${{ secrets.SEUS_API_TOKEN }}
+        run: python -m scripts.seus_record_semantics
