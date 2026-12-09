@@ -1,6 +1,6 @@
 # Domain Automation
 
-Independent, public GitHub Actions repository for WENTIAN and SEUS domain infrastructure monitoring. **Does not deploy or modify Orbit Mail.** Secrets are stored in GitHub Actions repository secrets, never in Git.
+Independent, public GitHub Actions repository for WENTIAN, SEUS, Forward Email and Transfur domain infrastructure monitoring. **Does not deploy or modify Orbit Mail.** Secrets are stored in GitHub Actions repository secrets, never in Git.
 
 ## Production workflows
 
@@ -9,6 +9,8 @@ Independent, public GitHub Actions repository for WENTIAN and SEUS domain infras
 | [WENTIAN monitor](.github/workflows/wentian-monitor.yml) | Daily 02:17 UTC and manual | GET only |
 | [SEUS domain / DNS health](.github/workflows/seus-daily.yml) | Daily 02:43 UTC and manual | GET only |
 | [SEUS Forward Email MX health](.github/workflows/seus-mail-health.yml) | Daily 03:13 UTC and manual | GET only |
+| [Forward Email health](.github/workflows/forwardemail-daily.yml) | Daily 03:37 UTC and manual | GET only |
+| [Transfur expiry health](.github/workflows/transfur-daily.yml) | Daily 03:53 UTC and manual | GET only |
 | [SEUS guarded DNS MX / renewal](.github/workflows/seus-operations.yml) | Manual, plus test-only on push | Plan by default; writes double-gated |
 
 [Actions dashboard](https://github.com/initial2024/domain-automation/actions)
@@ -25,12 +27,22 @@ The read-only checks use fixed HTTPS API endpoints, reject HTTP redirects, fail 
 
 SEUS MX `content` may contain a numeric priority prefix, e.g. `0 mx1.forwardemail.net`, alongside the separate `priority` field. The monitors and guarded DNS planner normalize this representation before checking for duplicates.
 
+### Forward Email and Transfur acceptance (2026-12-09)
+
+- [Initial authentication acceptance](https://github.com/initial2024/domain-automation/actions/runs/48211311939): both API credentials returned HTTP 200.
+- [Forward Email live monitor](https://github.com/initial2024/domain-automation/actions/runs/48211565504): 13 domains, 12 with both MX and TXT verification flags true, 1 with both false. These are provider-reported flags, not a live SMTP delivery test. Pagination is checked; DNS verification flags produce a warning, invalid response/unknown status fails the check.
+- [Transfur live monitor](https://github.com/initial2024/domain-automation/actions/runs/48211565184): 1 domain, 359 days to earliest observed expiration, not permanent. The monitor classifies expired, <=7 days, <=30 days, healthy, permanent and unknown separately. Expiry warnings fail the check so they can trigger configured GitHub failure notifications.
+- [Transfur contract discovery](https://github.com/initial2024/domain-automation/actions/runs/48211752182): authenticated documentation endpoints returned 404. OPTIONS returned 204 without Allow headers. No Transfur mutation endpoint or request body has been validated. No automatic renewal or permanent conversion is enabled. The account UI advertises these capabilities but does not establish the REST contract.
+- Forward Email authentication uses the documented API: https://forwardemail.net/en/email-api . Paid-plan-only operations are not assumed available. No aliases or routes have been changed.
+
 ## GitHub secrets (private values)
 
 Set only in [Actions repository secrets](https://github.com/initial2024/domain-automation/settings/secrets/actions):
 
 - `WENTIAN_API_TOKEN`: WENTIAN / WENTIAN DNS REST token.
 - `SEUS_API_TOKEN`: SEUS Community REST token.
+- `FORWARDEMAIL_API_TOKEN`: Forward Email developer key, used as Basic authentication username with an empty password.
+- `TRANSFUR_API_TOKEN`: api.pet key, sent as Bearer authorization only to the verified api.pet host.
 
 Do **not** paste API tokens into public source code, repository variables, Actions input fields, pull requests, issues or public logs. Prefer read-only tokens for monitors when available. A single SEUS token with write scopes remains high impact if leaked.
 
@@ -65,3 +77,5 @@ This repo deliberately contains **no** Orbit production token, no direct D1 muta
 - SEUS mail MX readiness **does not** prove emails reach the intended Orbit mailbox. SMTP and webhook acceptance require a real end-to-end test.
 - The SEUS REST public OpenAPI document lists community endpoints but not the complete DNS and renewal request schemas. The discovery phase validated GET responses and OPTIONS method availability; it did **not** submit production POST/PATCH/DELETE requests.
 - Missing expiry / paginated responses cause checks to fail rather than pretend inventory is complete.
+
+All four API credentials were successfully used in real GET requests on 2026-12-09. No token values, raw inventory responses, mail contents, or secret-bearing TXT values are intentionally logged. No paid service or provider write operation was enabled by this integration. Public repository status and Orbit production configuration remain unchanged.
