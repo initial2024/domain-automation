@@ -97,33 +97,46 @@ def audit(token):
     rows=fe_inventory(token)
     # Pending delegation is deliberately skipped, even for provider API detail/alias reads.
     counts={"domains":len(rows),"pending_targets_skipped":0,"detail_read_ok":0,
-            "alias_read_ok":0,"alias_read_restricted":0,"other_read_errors":0,"aliases_observed":0}
+            "detail_read_restricted":0,"detail_http_404":0,"detail_shape_error":0,
+            "alias_read_ok":0,"alias_read_restricted":0,"alias_http_404":0,
+            "other_read_errors":0,"aliases_observed":0}
     for row in rows:
-        if str(row.get("name","")).lower().rstrip(".") in ALLOWED:
+        name=str(row.get("name","")).lower().rstrip(".")
+        if name in ALLOWED:
             counts["pending_targets_skipped"]+=1
             continue
-        ident=row.get("id")
-        if not isinstance(ident,str) or not re.fullmatch(r"[a-zA-Z0-9_.-]{1,200}",ident):
+        try:
+            name=valid_domain(name)
+        except ValueError:
             counts["other_read_errors"]+=1
             continue
         try:
-            detail,_=api(token,"GET","/v1/domains/"+quote(ident,safe=""))
-            if not isinstance(detail,dict) or detail.get("id")!=ident:raise ValueError("Domain detail mismatch")
-            counts["detail_read_ok"]+=1
-            try:
-                counts["aliases_observed"]+=alias_count(token,ident)
-                counts["alias_read_ok"]+=1
-            except APIError as e:
-                if e.status in (402,403):counts["alias_read_restricted"]+=1
-                else:counts["other_read_errors"]+=1
-            except ValueError:counts["other_read_errors"]+=1
-        except ValueError:counts["other_read_errors"]+=1
+            detail,_=api(token,"GET","/v1/domains/"+quote(name,safe=""))
+            if not isinstance(detail,dict) or str(detail.get("name","")).lower().rstrip(".")!=name:
+                counts["detail_shape_error"]+=1
+            else:
+                counts["detail_read_ok"]+=1
+        except APIError as e:
+            key="detail_read_restricted" if e.status in (402,403) else "detail_http_404" if e.status==404 else "other_read_errors"
+            counts[key]+=1
+        except ValueError:
+            counts["other_read_errors"]+=1
+        try:
+            counts["aliases_observed"]+=alias_count(token,name)
+            counts["alias_read_ok"]+=1
+        except APIError as e:
+            key="alias_read_restricted" if e.status in (402,403) else "alias_http_404" if e.status==404 else "other_read_errors"
+            counts[key]+=1
+        except ValueError:
+            counts["other_read_errors"]+=1
     result=report("Forward Email management capability",counts)
     print(result)
     if os.getenv("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"],"a",encoding="utf-8") as f:f.write(result)
-    if counts["other_read_errors"]: print("::warning::Some management reads were not verified")
-    return 1 if counts["other_read_errors"] or not counts["detail_read_ok"] else 0
+    failures=sum(counts[k] for k in ("detail_http_404","detail_shape_error","alias_http_404","other_read_errors"))
+    if failures or counts["detail_read_restricted"] or counts["alias_read_restricted"]:
+        print("::warning::Some management reads were not verified or are restricted")
+    return 1 if failures or not counts["detail_read_ok"] else 0
 
 def main():
     try:
